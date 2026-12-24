@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "PaceFox",
+    "slug": "health-sport",
+    "ios": {
+      "bundleIdentifier": "com.groupone.healthsport",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true,
+          "NSExceptionDomains": {
+            "localhost": {
+              "NSExceptionAllowsInsecureHTTPLoads": true
+            }
+          }
+        }
+      }
+    },
+    "icon": "./assets/pacefox.png"
+  }
+}
