@@ -1,0 +1,30 @@
+const assert=require('node:assert/strict'), insight=require('./insight.cjs');
+const db=new(require('node:sqlite').DatabaseSync)(':memory:');
+db.exec("create table workouts(email,type,seconds,km,day)");
+const add=(user,d,s)=>db.prepare("insert into workouts values(?,'Walk',?,1,date('now','localtime',?))").run(user,s,d);
+const call=(b={},provider=async()=>{throw new Error()})=>insight(db,"a",b,(status,data)=>[status,data],provider);
+(async()=>{
+  delete process.env.DEEPSEEK_API_KEY;
+  assert.equal((await call())[0],400);
+  add('a','-6 days',1800); add('a','-7 days',600); add('b','+0 days',1000); add('a','-14 days',500);
+  assert.equal((await call())[0],503);
+  process.env.DEEPSEEK_API_KEY='unit-test';
+  assert.equal((await call({goal:1}))[0],400);
+  assert.equal((await call({question:'x'.repeat(241)}))[0],400);
+  let payload;
+  const ok=await call({goal:150,question:'步行多久？'},async(_,opts)=>{
+    payload=JSON.parse(JSON.parse(opts.body).messages[1].content);
+    return {ok:true,json:async()=>({choices:[{message:{content:'mock'}}]})};
+  });
+  assert.equal(ok[0],200);
+  assert.equal(payload.summary.current.walkSeconds,1800);
+  assert.equal(payload.summary.previous.walkSeconds,600);
+  assert.equal(payload.summary.progressPercent,20);
+  assert.equal(payload.summary.remainingSeconds,7200);
+  assert.equal(payload.question,'步行多久？');
+  assert.equal((await call({},async()=>({ok:false,status:401})))[0],502);
+  assert.equal((await call({},async()=>({ok:true,json:async()=>({})})))[0],502);
+  assert.equal((await call())[0],502);
+  assert.equal((await call({},async()=>{throw Object.assign(Error(),{name:"TimeoutError"})}))[0],504);
+  console.log('14 assertions passed');
+})().catch(e=>{console.error(e);process.exitCode=1});

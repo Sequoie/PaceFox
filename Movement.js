@@ -621,13 +621,22 @@ export default function Movement({
       setSaving(false);
     }
   }
-  async function getReview() {
+  const [question,setQuestion] = useState("");
+  const generation = useRef(0);
+  useEffect(() => {
+    generation.current++;
+    setReview("");
+  }, [settings.goal, records, email]);
+  async function getReview(prompt = "") {
+    const id = generation.current;
+    setReview("");
     setThinking(true);
     try {
-      const response = await analyze();
+      const response = await analyze({goal: settings.goal, question: prompt});
+      if (id !== generation.current) return;
       setReview(response.text);
     } catch (e) {
-      setReview(e.message);
+      if (id === generation.current) setReview(e.message || "Check your network and try again.");
     } finally {
       setThinking(false);
     }
@@ -789,6 +798,10 @@ export default function Movement({
                     </Text>
                   )}
                 </View>
+              </>
+            )}
+            {tab === 1 && <Statistics data={data} color={color} />}
+            {(tab === 0 || tab === 1) && (
                 <View style={[s.card, { backgroundColor: "#dce7e4" }]}>
                   <View style={s.line}>
                     <Label>WEEKLY REVIEW</Label>
@@ -816,24 +829,30 @@ export default function Movement({
                     </Text>
                   ) : (
                     <>
+                      <Text style={s.body}>{mins} / {settings.goal} min · Last 7 days</Text>
                       <Button
                         color={color}
                         disabled={thinking}
-                        onPress={getReview}
+                        onPress={() => getReview()}
                       >
                         {thinking ? "Analyzing…" : "Analyze with DeepSeek"}
                       </Button>
                       <Text style={s.caption}>
-                        Shares weekly totals for time, distance and session
-                        count.
+                        DeepSeek receives two 7-day summaries, including walking time, your goal and any question you send. Avoid personal details.
                       </Text>
+                      <Input label="Ask about your last 14 days" value={question}
+                        onChangeText={setQuestion} maxLength={240} />
+                      <Button color={color} disabled={thinking || !question.trim()}
+                        onPress={() => getReview(question.trim())}>Ask DeepSeek</Button>
+                      <Button color={color} disabled={thinking}
+                        onPress={() => getReview("Compare my walking time over the two 7-day periods.")}>
+                        Compare walking time
+                      </Button>
                       {!!review && <Text style={s.body}>{review}</Text>}
                     </>
                   )}
                 </View>
-              </>
             )}
-            {tab === 1 && <Statistics data={data} color={color} />}
             {tab === 2 && <Learning color={color} />}
             {tab === 3 && (
               <>

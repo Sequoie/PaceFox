@@ -501,6 +501,7 @@ export default function App() {
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + key,
+        "X-PaceFox-Test": process.env.EXPO_PUBLIC_TEST_SESSION || "",
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -556,7 +557,7 @@ export default function App() {
             await api("/workouts", record);
             R(await api("/workouts"));
           }}
-          analyze={() => api("/insight", {})}
+          analyze={(payload) => api("/insight", payload)}
           leave={async () => {
             if (token) await api("/logout", {});
             leave();

@@ -18,13 +18,15 @@ http
       res.writeHead(code, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "Authorization,Content-Type",
+        "Access-Control-Allow-Headers": "Authorization,Content-Type,X-PaceFox-Test",
         "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
       });
       res.end(JSON.stringify(value));
     };
     try {
       if (req.method === "OPTIONS") return reply(200, {});
+      if (process.env.TEST_SESSION && req.headers["x-pacefox-test"] !== process.env.TEST_SESSION)
+        return reply(403,{error:"Scan the latest PaceFox QR code."});
       let raw = "";
       for await (const part of req) {
         raw += part;
@@ -81,48 +83,8 @@ http
         db.prepare("DELETE FROM sessions WHERE token=?").run(token);
         return reply(200, {});
       }
-      if (route === "POST /insight") {
-        if (!process.env.DEEPSEEK_API_KEY)
-          return reply(503, {
-            error: "DeepSeek is not configured on this Mac.",
-          });
-        const summary = db
-          .prepare(
-            "SELECT count(*) AS sessions, coalesce(sum(seconds),0) AS seconds, round(coalesce(sum(km),0),2) AS km FROM workouts WHERE email=? AND day BETWEEN date('now','localtime','-6 days') AND date('now','localtime')",
-          )
-          .get(user.email);
-        if (!summary.sessions)
-          return reply(400, {
-            error: "Save a workout this week to generate your first review.",
-          });
-        const ai = await fetch("https://api.deepseek.com/chat/completions", {
-          method: "POST",
-          signal: AbortSignal.timeout(30000),
-          headers: {
-            Authorization: "Bearer " + process.env.DEEPSEEK_API_KEY,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: process.env.DEEPSEEK_MODEL || "deepseek-flash",
-            messages: [
-              {
-                role: "system",
-                content:
-                  "In English, summarize these last seven days of recorded activity in two short sentences and suggest one simple next workout or reflection. Use only the supplied totals. No diagnoses or medical claims.",
-              },
-              { role: "user", content: JSON.stringify(summary) },
-            ],
-          }),
-        });
-        if (!ai.ok)
-          return reply(502, {
-            error: "DeepSeek is unavailable. Try again later.",
-          });
-        const text = (await ai.json()).choices?.[0]?.message?.content?.trim();
-        return text
-          ? reply(200, { text })
-          : reply(502, { error: "No review was returned." });
-      }
+      if (route === "POST /insight")
+        return await require("./insight.cjs")(db,user.email,b,reply);
       if (route === "GET /workouts")
         return reply(
           200,
