@@ -30,6 +30,7 @@ import {
   videos,
 } from "./fieldData";
 
+const {progress} = require("./activity.cjs");
 const themes = [
   ["Move", "figure.walk", "Start moving", "#456571", "#d6e3e5", "#edf0ea"],
   [
@@ -552,6 +553,12 @@ export default function Movement({
   const data = (demo ? [...guest, ...samples] : [...records]).sort(
     (a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id),
   );
+  const daily = settings.daily ?? 30;
+  const activity = progress(data, Array.from({length:7}, (_,i)=>daysAgo(6-i)), daily);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const week = data.filter((r) => r.day >= daysAgo(6) && r.day <= daysAgo(0)),
     mins = Math.round(week.reduce((n, r) => n + r.seconds, 0) / 60);
   useEffect(() => {
@@ -711,27 +718,22 @@ export default function Movement({
                     resizeMode="cover"
                   />
                   <View style={s.heroFoot}>
-                    <View style={{ flex: 1 }}>
-                      <Label>FUZHOU　/　LAST 7 DAYS</Label>
-                      <Text style={[s.number, { color }]}>
-                        {mins} <Text style={s.unit}>min</Text>
-                      </Text>
+                    <View style={{flex:1}}>
+                      <Label>TODAY  /  {activity.today.day.slice(5).replace("-", " · ")}</Label>
+                      <Text style={[s.number,{color}]}>{Math.floor(activity.today.seconds/60)}<Text style={s.unit}> / {daily} min</Text></Text>
                     </View>
-                    <View style={{ alignItems: "flex-end", gap: 4 }}>
-                      <Icon name="flag.fill" color={color} />
-                      <Text style={s.caption}>{settings.goal} min goal</Text>
-                    </View>
+                    <Tap label="Edit daily goal in Profile" onPress={()=>setTab(3)}
+                      style={{padding:13,borderRadius:20,backgroundColor:color}}>
+                      <Text style={{color:"white",fontWeight:"700"}}>{activity.percent}%</Text>
+                    </Tap>
                   </View>
                   <View style={s.track}>
-                    <View
-                      style={{
-                        height: 5,
-                        width:
-                          Math.min(100, (mins / settings.goal) * 100) + "%",
-                        backgroundColor: color,
-                      }}
-                    />
+                    <View style={{height:8,width:activity.percent+"%",backgroundColor:color}}/>
                   </View>
+                  <Text style={[s.caption,{paddingHorizontal:20,marginTop:10,color:dark}]}>
+                    {activity.remaining ? (activity.remaining<60 ? activity.remaining+" sec" : Math.ceil(activity.remaining/60)+" min")+" to go" : "Daily goal reached!"}
+                    {"  ·  "+activity.today.count+(activity.today.count===1?" workout":" workouts")}
+                  </Text>
                 </View>
                 <View style={s.card}>
                   <Label>{session ? "SESSION IN PROGRESS" : "WORKOUT"}</Label>
@@ -800,6 +802,24 @@ export default function Movement({
                 </View>
               </>
             )}
+            {tab === 1 && (
+              <View style={[s.card,{backgroundColor:tint}]}>
+                <Label>LAST 7 DAYS</Label>
+                <Heading>{activity.active} of 7 days active</Heading>
+                <View style={{flexDirection:"row"}}>
+                  {activity.days.map(d=>(
+                    <View key={d.day} accessible accessibilityLabel={d.day+", "+d.count+" workouts"}
+                      style={{flex:1,alignItems:"center",gap:6}}>
+                      <Text style={[s.caption,{color:dark}]}>{["Su","Mo","Tu","We","Th","Fr","Sa"][new Date(d.day+"T12:00:00").getDay()]}</Text>
+                      <Text style={{width:"90%",maxWidth:36,lineHeight:32,textAlign:"center",
+                        overflow:"hidden",borderRadius:16,fontWeight:"700",backgroundColor:d.count?color:paper,
+                        color:d.count?"white":dark}}>{Number(d.day.slice(-2))}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={[s.caption,{color:dark}]}>Filled dates show saved workouts.</Text>
+              </View>
+            )}
             {tab === 1 && <Statistics data={data} color={color} />}
             {(tab === 0 || tab === 1) && (
                 <View style={[s.card, { backgroundColor: "#dce7e4" }]}>
@@ -823,13 +843,13 @@ export default function Movement({
                           : "")
                       : "Your first workout will start your weekly summary."}
                   </Text>
+                  <Text style={s.body}>{mins} / {settings.goal} min · Last 7 days</Text>
                   {demo ? (
                     <Text style={s.caption}>
                       Local summary · Sign in to request a DeepSeek review.
                     </Text>
                   ) : (
                     <>
-                      <Text style={s.body}>{mins} / {settings.goal} min · Last 7 days</Text>
                       <Button
                         color={color}
                         disabled={thinking}
@@ -867,6 +887,13 @@ export default function Movement({
                       ? "Fuzhou sample journal"
                       : "Personal workout journal"}
                   </Text>
+                </View>
+                <View style={s.card}>
+                  <Label>DAILY GOAL</Label>
+                  <Heading>{daily} minutes</Heading>
+                  <Chips items={["15","20","30","45","60"]} value={String(daily)}
+                    color={color} onChange={v=>setSettings({...settings,daily:Number(v)})}/>
+                  <Text style={s.caption}>Saved on this device. Your weekly goal stays separate.</Text>
                 </View>
                 <View style={s.card}>
                   <Label>WEEKLY GOAL</Label>
@@ -941,7 +968,7 @@ const s = StyleSheet.create({
     borderColor: "#ffffffbb",
   },
   hero: { borderRadius: 27, overflow: "hidden", paddingBottom: 17 },
-  landscape: { width: "100%", height: 133 },
+  landscape: { width: "100%", height: 98 },
   heroFoot: {
     paddingHorizontal: 20,
     paddingVertical: 13,
@@ -949,7 +976,7 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   track: {
-    height: 5,
+    height: 8,
     borderRadius: 4,
     overflow: "hidden",
     marginHorizontal: 20,

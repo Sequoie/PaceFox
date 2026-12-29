@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict');
+const {progress} = require('./activity.cjs');
+const dates = ['2026-12-31','2027-01-01'];
+const record = (seconds,day=dates[1]) => ({day,seconds});
+const read = (...rows) => progress(rows,dates,15);
+assert.equal(read().remaining,900);
+assert.equal(read(record(900,'2026-12-30')).active,0);
+assert.equal(read(record(900,dates[0])).today.seconds,0);
+const p = read(record(600),record(299),record(60,dates[0]));
+assert.equal(p.active,2);
+assert.equal(p.today.count,2);
+assert.equal(p.remaining,1);
+assert.equal(p.percent,99);
+assert.equal(read(record(900)).remaining,0);
+assert.equal(read(record(901)).percent,100);
+assert.equal(progress([record(900)],dates,30).remaining,900);
+console.log('10 activity assertions passed');
